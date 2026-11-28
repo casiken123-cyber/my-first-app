@@ -676,11 +676,11 @@
         <!-- PANEL SECTION 7: BUYER REVIEWS (live from the API) -->
         <section id="tab-reviews" class="workspace-view-panel">
             <h1>Buyer Reviews</h1>
-            <p class="sub-heading">Feedback customers left on products from their completed orders. Remove reviews that break your rules.</p>
+            <p class="sub-heading">Feedback customers left on products from their completed orders. Each review is tied to one purchase. Remove reviews that break your rules.</p>
             <div class="table-card">
                 <table>
-                    <thead><tr><th>Product</th><th>Customer</th><th>Rating</th><th>Comment</th><th>Date</th><th>Actions Control</th></tr></thead>
-                    <tbody id="reviews-body"><tr><td colspan="6" class="table-note">Loading reviews...</td></tr></tbody>
+                    <thead><tr><th>Product</th><th>Customer</th><th>Order</th><th>Rating</th><th>Comment</th><th>Date</th><th>Actions Control</th></tr></thead>
+                    <tbody id="reviews-body"><tr><td colspan="7" class="table-note">Loading reviews...</td></tr></tbody>
                 </table>
             </div>
         </section>
@@ -2045,22 +2045,27 @@
             return '\u2605'.repeat(n) + '\u2606'.repeat(5 - n);
         }
 
+        // Each review belongs to one purchase, so the order number is shown next to the customer
         function renderReviews() {
             const body = document.getElementById('reviews-body');
             if (!reviewsCache.length) {
-                body.innerHTML = '<tr><td colspan="6" class="table-note">No reviews yet. Customers can review products after an order is marked completed.</td></tr>';
+                body.innerHTML = '<tr><td colspan="7" class="table-note">No reviews yet. Customers can review products after an order is marked completed.</td></tr>';
                 return;
             }
-            body.innerHTML = reviewsCache.map(r => (
-                '<tr>' +
+            body.innerHTML = reviewsCache.map(r => {
+                const edited = r.updated_at && r.created_at && r.updated_at !== r.created_at;
+                return '<tr>' +
                     '<td><strong>' + esc(r.product ? r.product.name : 'Deleted product') + '</strong></td>' +
-                    '<td>' + esc(r.customer ? r.customer.name : 'Unknown') + '</td>' +
+                    '<td>' + (r.customer
+                        ? '<strong>' + esc(r.customer.name) + '</strong><br><span class="order-items-cell">' + esc(r.customer.email) + '</span>'
+                        : 'Unknown') + '</td>' +
+                    '<td class="money">' + (r.order_id ? '#STF-' + pad(r.order_id, 5) : '-') + '</td>' +
                     '<td><span class="stars">' + starText(r.rating) + '</span></td>' +
                     '<td class="comment-cell">' + esc(r.comment) + '</td>' +
-                    '<td>' + esc(formatDate(r.created_at)) + '</td>' +
+                    '<td>' + esc(formatDate(r.created_at)) + (edited ? '<br><span class="order-items-cell">edited</span>' : '') + '</td>' +
                     '<td><button class="action-btn danger" onclick="deleteReview(' + Number(r.id) + ')">Delete</button></td>' +
-                '</tr>'
-            )).join('');
+                '</tr>';
+            }).join('');
         }
 
         async function loadReviews() {
@@ -2069,12 +2074,12 @@
                 reviewsCache = json.data || [];
                 renderReviews();
             } catch (err) {
-                if (err.message !== 'AUTH') document.getElementById('reviews-body').innerHTML = '<tr><td colspan="6" class="table-note">Could not load reviews.</td></tr>';
+                if (err.message !== 'AUTH') document.getElementById('reviews-body').innerHTML = '<tr><td colspan="7" class="table-note">Could not load reviews.</td></tr>';
             }
         }
 
         async function deleteReview(id) {
-            if (!(await askConfirm({ title: 'Delete this review?', message: 'The review will be removed from the product. This cannot be undone.', confirmLabel: 'Delete review', danger: true }))) return;
+            if (!(await askConfirm({ title: 'Delete this review?', message: 'The review will be removed from the product. The customer can review that purchase again. This cannot be undone.', confirmLabel: 'Delete review', danger: true }))) return;
             try {
                 await api('/api/admin/reviews/' + id, { method: 'DELETE' });
                 showToast('Review deleted');
